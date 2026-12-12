@@ -10,6 +10,8 @@ enum {
         60, // no closer for this long and a click target is dropped; long enough to walk a detour round a pond
     followEdge =
         6, // px from the frame's edge where following stops, so leaving for the browser doesn't drag the walker
+    keepHover = 40, // ticks a hovered thing stays the click target after the scrolling view slides it away
+    keepStill = 4,  // px the cursor may move in that time and still mean the same thing
 };
 #define actReach 12.0
 #define hurryNear 40.0 // px from a pointer goal within which the walker just walks
@@ -50,22 +52,76 @@ static bool shown(const Game *g, int x, int y, int row) {
     return x >= 0 && y >= 0 && x < v->w && y < v->h && (int)v->rows[y * v->w + x] <= row;
 }
 
-// under finds the front-most actionable sprite (or the walker) at a frame pixel.
+// hitAt reports whether hit h's sprite shows a pixel at frame pixel (x, y).
+static bool hitAt(const Game *g, const gameHit *h, int x, int y) {
+    const ArtSprite *s = h->e.s;
+    int dx = x - h->e.x;
+    if (h->e.flip) {
+        dx = -dx;
+    }
+    int sx = s->AX + dx, sy = s->AY + y - h->e.y;
+    return pt_in(pt(sx, sy), s->Img->rect) && image_at(s->Img, sx, sy).a != 0 && shown(g, x, y, h->e.row);
+}
+
+// under finds the front-most actionable sprite (or the walker) at a frame pixel. A standing walker gives way to a thing
+// behind them, since beside a bench the walker covers it, and clicking either sits there anyway.
 static bool under(Game *g, int x, int y, gameHit *out) {
+    bool walker = false;
     for (int i = g->view.hits.len - 1; i >= 0; i--) {
         const gameHit *h = &g->view.hits.data[i];
-        const ArtSprite *s = h->e.s;
-        int dx = x - h->e.x;
-        if (h->e.flip) {
-            dx = -dx;
+        if (!hitAt(g, h, x, y)) {
+            continue;
         }
-        int sx = s->AX + dx, sy = s->AY + y - h->e.y;
-        if (pt_in(pt(sx, sy), s->Img->rect) && image_at(s->Img, sx, sy).a != 0 && shown(g, x, y, h->e.row)) {
-            out[0] = *h;
+        out[0] = *h;
+        if (!h->walker || g->Player.Sitting) {
             return true;
+        }
+        walker = true;
+    }
+    return walker;
+}
+
+// visible is whether any pixel of h's sprite shows this frame; one sunk behind a rise can't be pointed at.
+static bool visible(const Game *g, const gameHit *h) {
+    const ArtSprite *s = h->e.s;
+    for (int sy = 0; sy < rect_dy(s->Img->rect); sy++) {
+        for (int sx = 0; sx < rect_dx(s->Img->rect); sx++) {
+            int dx = sx - s->AX;
+            if (hitAt(g, h, h->e.flip ? h->e.x - dx : h->e.x + dx, h->e.y + sy - s->AY)) {
+                return true;
+            }
         }
     }
     return false;
+}
+
+static bool sameThing(WorldThing a, WorldThing b) { return a.Kind == b.Kind && a.WX == b.WX && a.WY == b.WY; }
+
+// keepHovering holds a hovered thing under a still cursor for a moment: while the walker strolls the view scrolls, and
+// a bench slides out from under the cursor between reading "click  sit and rest" and clicking.
+static void keepHovering(Game *g) {
+    gamePointer *pt = &g->ptr;
+    if (pt->hovering) {
+        pt->hasKept = !pt->hover.walker;
+        pt->kept = pt->hover.thing;
+        pt->keptAt = (Point){pt->x, pt->y};
+        pt->keptAge = 0;
+        return;
+    }
+    int dx = pt->x - pt->keptAt.x, dy = pt->y - pt->keptAt.y;
+    if (!pt->hasKept || ++pt->keptAge > keepHover || dx * dx + dy * dy > keepStill * keepStill) {
+        pt->hasKept = false;
+        return;
+    }
+    for (int i = 0; i < g->view.hits.len; i++) {
+        const gameHit *h = &g->view.hits.data[i];
+        if (!h->walker && sameThing(h->thing, pt->kept) && visible(g, h)) {
+            pt->hover = *h;
+            pt->hovering = true;
+            return;
+        }
+    }
+    pt->hasKept = false;
 }
 
 // canSitHere is whether clicking the walker does anything: not in the water or a boat.
@@ -118,7 +174,12 @@ static void towardGoal(Game *g, GameInput *in) {
         reach = actReach;
     }
     if (d < reach) {
-        if (gl->hasThing && !g->ptr.steering) {
+        if (gl->hasThing && !g->ptr.steering && world_Thing_Seat(&gl->thing)) {
+            // the seat that was clicked, even with another nearer or the last step still in the shallows
+            game_Game_sitOn(g, &gl->thing);
+            g->Wandering = false;
+            g->chose = true;
+        } else if (gl->hasThing && !g->ptr.steering) {
             in->Sit = true; // arrived: do what E would do here
         }
         if (!g->ptr.steering) {
@@ -162,6 +223,9 @@ void game_Game_usePointer(Game *g, GameInput *in) {
             pt->hover = h;
             pt->hovering = true;
         }
+        keepHovering(g);
+    } else {
+        pt->hasKept = false;
     }
     bool keys = hypot(in->DX, in->DY) > 0.01;
     if (keys) {

@@ -154,6 +154,7 @@ void game_Game_drawPuddles(Game *g, Image *img, const ArtDepth *d, int ox, int o
 bool game_Game_nearestSeat(Game *g, double r, WorldThing *t);
 bool game_Game_nearest(Game *g, double r, bool (*ok)(const WorldThing *t), WorldThing *out);
 void game_Game_sit(Game *g);
+void game_Game_sitOn(Game *g, const WorldThing *seat);
 void game_Game_stand(Game *g);
 void game_Game_updateRest(Game *g, GameInput in, bool manual);
 void game_Game_footstep(Game *g, double before);
