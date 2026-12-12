@@ -337,6 +337,10 @@ typedef struct {
     gameGoal clicked;
     gameHit hover;
     bool hovering;
+    WorldThing kept; // the last thing hovered, still clickable for a moment after the view slides it out from under
+    Point keptAt;    // where the cursor was then
+    int keptAge;
+    bool hasKept;
 } gamePointer;
 
 typedef uint8_t gameDeco;

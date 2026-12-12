@@ -48,13 +48,19 @@ static int acrossLog(int turn) {
 
 // sit settles onto a nearby seat, or the grass where the walker stands.
 void game_Game_sit(Game *g) {
+    WorldThing t;
+    game_Game_sitOn(g, game_Game_nearestSeat(g, 24, &t) ? &t : NULL);
+}
+
+// sitOn settles onto seat t, or the grass where the walker stands when t is NULL.
+void game_Game_sitOn(Game *g, const WorldThing *seat) {
     GamePlayer *p = &g->Player;
     p->Sitting = true;
     p->Lift = 0;
     p->Moving = false;
     p->Seat = -1;
-    WorldThing t;
-    if (game_Game_nearestSeat(g, 24, &t)) {
+    if (seat != NULL) {
+        WorldThing t = *seat;
         // on the seat's own spot: the walker is drawn after it in the same row, so in front from every side
         double x = (double)t.WX, y = (double)t.WY;
         int turn;

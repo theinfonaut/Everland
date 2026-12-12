@@ -1576,6 +1576,80 @@ static void test_click_bench(void) {
     freeBoth(g, r);
 }
 
+// a strolling walker scrolls the view, so a bench slides out from under a still cursor before the click lands
+static void test_click_sliding_bench(void) {
+    GameRenderer *r;
+    int bx, by;
+    Game *g = benchView(&r, &bx, &by);
+    idle(g, r, bx, by, 1);
+    for (int i = 0; i < 12; i++) {
+        GameInput in = dir(1, 0);
+        in.Pointer = true;
+        in.PX = bx;
+        in.PY = by;
+        game_Game_Update(g, in);
+        game_Game_Draw(g, r);
+    }
+    CHECK(g->ptr.hovering && g->ptr.hover.thing.Kind == world_Bench, "the bench should stay hovered as it slides");
+    press(g, r, bx, by, 1, (GameInput){0});
+    idle(g, r, bx, by, 6 * 60);
+    CHECK(g->Player.Sitting && g->Player.Lift == 4, "one click should sit on the bench: sitting %d lift %d",
+          g->Player.Sitting, g->Player.Lift);
+    freeBoth(g, r);
+}
+
+static bool hitShows(const gameHit *h, int x, int y) {
+    const ArtSprite *s = h->e.s;
+    int dx = h->e.flip ? h->e.x - x : x - h->e.x;
+    int sx = s->AX + dx, sy = s->AY + y - h->e.y;
+    return pt_in(pt(sx, sy), s->Img->rect) && image_at(s->Img, sx, sy).a != 0;
+}
+
+// standing in front of a bench the walker covers it; pointing there should still offer the bench
+static void test_bench_behind_walker(void) {
+    GameRenderer *r;
+    int bx, by;
+    Game *g = benchView(&r, &bx, &by);
+    WorldThing b;
+    CHECK(game_Game_nearestSeat(g, 200, &b), "no bench near");
+    g->Player.X = b.WX;
+    g->Player.Y = b.WY + 5;
+    g->camX = g->Player.X;
+    g->camY = g->Player.Y;
+    game_Game_Draw(g, r);
+    const gameHit *wk = NULL, *bh = NULL;
+    for (int i = 0; i < g->view.hits.len; i++) {
+        const gameHit *h = &g->view.hits.data[i];
+        if (h->walker) {
+            wk = h;
+        } else if (h->thing.Kind == world_Bench && h->thing.WX == b.WX && h->thing.WY == b.WY) {
+            bh = h;
+        }
+    }
+    CHECK(wk != NULL && bh != NULL, "walker and bench should both be drawn");
+    int fx = -1, fy = -1;
+    for (int y = wk->e.y - 24; y <= wk->e.y && fx < 0 && wk && bh; y++) {
+        for (int x = wk->e.x - 8; x <= wk->e.x + 8 && fx < 0; x++) {
+            if (hitShows(wk, x, y) && hitShows(bh, x, y)) {
+                fx = x;
+                fy = y;
+            }
+        }
+    }
+    CHECK(fx >= 0, "the walker should cover part of the bench");
+    idle(g, r, fx, fy, 1);
+    CHECK(strcmp(game_Game_Prompt(g), "click  sit and rest") == 0, "over walker and bench: %s", game_Game_Prompt(g));
+    press(g, r, fx, fy, 1, (GameInput){0});
+    idle(g, r, fx, fy, 2 * 60);
+    CHECK(g->Player.Sitting && g->Player.Lift == 4, "should sit on the bench");
+    game_Game_Draw(g, r);
+    walkerAt(g, &fx, &fy);
+    idle(g, r, fx, fy, 1);
+    CHECK(strcmp(game_Game_Prompt(g), "click  stand up") == 0, "seated, the walker comes first: %s",
+          game_Game_Prompt(g));
+    freeBoth(g, r);
+}
+
 static void test_slow_click(void) {
     GameRenderer *r;
     int bx, by;
@@ -2311,6 +2385,8 @@ int main(void) {
     RUN(test_keys_cancel_click);
     RUN(test_click_walker_sits);
     RUN(test_click_bench);
+    RUN(test_click_sliding_bench);
+    RUN(test_bench_behind_walker);
     RUN(test_slow_click);
     RUN(test_parked_cursor_says_nothing);
     RUN(test_click_walker_by_dock_sits);
