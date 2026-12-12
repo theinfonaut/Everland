@@ -1715,9 +1715,11 @@ static void test_sit_on_bench(void) {
     double rate = (g->Sky->Day - day) / 600 * game_dayTicks;
     CHECK(rate >= 4, "time not hurrying while resting: %.1fx", rate);
     CHECK(g->Player.Sitting, "stood up on its own");
-    CHECK(g->Wide, "resting should widen the view");
+    CHECK(!g->Wide, "resting should close in on the view");
     game_Game_Update(g, dir(1, 0));
     CHECK(!g->Player.Sitting, "moving should stand the walker up");
+    run(g, 600, dir(1, 0));
+    CHECK(g->Wide, "walking on should zoom back out");
     game_Game_free(g);
 }
 
@@ -1996,6 +1998,7 @@ static void test_view_settles(void) {
             }
         }
         CHECK(switches == 0 || minGap >= 600, "%s: view flipped after only %.1fs", names[c], (double)minGap / 60);
+        CHECK(g->Wide && switches == 0, "%s: without a chosen rest the view should stay zoomed out", names[c]);
         game_Game_free(g);
     }
 }

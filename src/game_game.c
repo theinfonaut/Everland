@@ -12,6 +12,7 @@ Game *game_New(uint64_t seed) {
     World *w = world_New(seed);
     Game *g = xcalloc(1, sizeof *g);
     g->viewHold = 600;
+    g->Wide = true; // zoomed out shows more land and the weather; resting closes in
     g->World = w;
     g->Chunks = game_NewChunks(w);
     g->Wandering = true;
