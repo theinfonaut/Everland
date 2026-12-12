@@ -98,6 +98,7 @@ struct App {
 App *app_new(Game *g, SoundSynth *synth, int max_frames, const char *shot, const char *save_path, bool resumed) {
     App *a = xcalloc(1, sizeof *a);
     a->g = g;
+    a->wide = g->Wide; // the first frame is drawn at the game's own zoom, not dissolved into it
     a->r = game_NewRenderer(APP_W, APP_H);
     a->max_frames = max_frames;
     a->synth = synth;
@@ -564,14 +565,18 @@ static int split_lines(const char *s, char *buf, size_t n, const char *lines[16]
     return count;
 }
 
-Image *app_compose_shot(const Image *game, const Image *ui) {
-    int w = rect_dx(ui->rect), h = rect_dy(ui->rect);
+Image *app_compose_shot(const Image *game, int gk, const Image *ui, int uk) {
+    int w = rect_dx(game->rect), h = rect_dy(game->rect);
     Image *shot = image_new(rect(0, 0, w, h));
     memcpy(shot->pix, game->pix, (size_t)shot->stride * (size_t)h);
+    // both layers sit centred on the screen; each game pixel takes the card pixel under its middle
+    int dx = (rect_dx(ui->rect) * uk - w * gk) / 2, dy = (rect_dy(ui->rect) * uk - h * gk) / 2;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            Color c = image_at(ui, x, y);
-            over(shot, x, y, c, 255);
+            Point u = pt((dx + x * gk + gk / 2) / uk, (dy + y * gk + gk / 2) / uk);
+            if (pt_in(u, ui->rect)) {
+                over(shot, x, y, image_at(ui, u.x, u.y), 255);
+            }
         }
     }
     return shot;
@@ -710,8 +715,8 @@ void app_draw(App *a, int sw, int sh) {
     }
     a->tex[TEX_UI] = a->ui;
     a->dirty[TEX_UI] = true;
-    if (a->shot[0] && a->frames == a->max_frames && !a->wide) {
-        Image *shot = app_compose_shot(img, a->ui);
+    if (a->shot[0] && a->frames == a->max_frames) {
+        Image *shot = app_compose_shot(img, k, a->ui, a->base_k);
         if (!app_write_png(shot, a->shot)) {
             fprintf(stderr, "could not write %s\n", a->shot);
         }

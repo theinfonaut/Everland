@@ -411,8 +411,6 @@ typedef struct {
     double fallsPan;
     double fire;            // nearness of a lit torch, for its crackle
     VEC(SoundGround) Steps; // footfalls this tick, drained by the caller
-    double prom;            // smoothed prominence
-    int viewWant;           // ticks the view has wanted to switch
     int viewHold;           // ticks since the last switch
     char note[64];          // a brief card about something that happened
     int noteT;
@@ -426,7 +424,7 @@ typedef struct {
     char sign[2][48]; // what the signpost beside the walker says
     bool Wandering;
     bool chose; // the player sat down themselves
-    bool Wide;  // the view should zoom out: a hilltop, or resting
+    bool Wide;  // the view is zoomed out, as it is except while resting
 } Game;
 
 Game *game_New(uint64_t seed);

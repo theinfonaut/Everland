@@ -83,7 +83,7 @@ void app_set_fullscreen(App *a, bool supported, bool on);
 
 // app_card and app_compose are exposed for tests and screenshots.
 void app_card(Image *dst, const char *const *lines, int n, int margin, bool bottom, float alpha);
-Image *app_compose_shot(const Image *game, const Image *ui);
+Image *app_compose_shot(const Image *game, int gk, const Image *ui, int uk);
 bool app_write_png(const Image *img, const char *path);
 
 #endif

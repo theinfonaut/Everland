@@ -193,41 +193,16 @@ SoundParams game_Game_Audio(Game *g) {
                          .Fire = g->fire};
 }
 
-// prominence is how far the walker stands above the land around them; high means a view worth widening for.
-static double prominence(Game *g) {
-    const GamePlayer *p = &g->Player;
-    double here = world_World_Surface(g->World, p->X, p->Y), sum = 0.0;
-    for (int i = 0; i < 8; i++) {
-        double a = (double)i * M_PI / 4;
-        sum += world_World_Surface(g->World, cos(a) * 140 + p->X, sin(a) * 110 + p->Y);
-    }
-    return here - sum / 8;
-}
-
-// updateView widens the view on hilltops and while resting; a zoom is a big change on screen, so it needs a smoothed
-// reading, a wish that lasts a few seconds, and a long hold after each switch, or rolling hills make it pump.
+// updateView keeps the view wide and closes in while you rest; a zoom is a big change on screen, so each switch waits
+// for the last to settle, or sitting down and standing straight up would pump it.
 void game_Game_updateView(Game *g) {
     g->viewHold++;
     if (g->Tick % 15 != 0) {
         return;
     }
-    g->prom = (prominence(g) - g->prom) * 0.1 + g->prom;
-    bool want = g->Wide;
-    if ((g->Player.Sitting && g->chose) || g->Player.Rowing || g->prom > 12) {
-        want = true; // a hilltop, out on the water, or a rest you chose (the idle walker's pauses don't zoom)
-    } else if (g->prom < 4) {
-        want = false;
-    }
-    if (want == g->Wide) {
-        g->viewWant = 0;
-        return;
-    }
-    // sitting down zooms promptly; hills must persuade for 6 s and wait 30 s after the last switch, so it rarely pumps
-    bool sat = g->Player.Sitting && g->chose;
-    g->viewWant += 15;
-    if ((sat && g->viewHold >= 300) || (g->viewWant >= 360 && g->viewHold >= 1800)) {
+    bool want = !(g->Player.Sitting && g->chose); // a rest you chose (the idle walker's pauses don't zoom)
+    if (want != g->Wide && g->viewHold >= 300) {
         g->Wide = want;
-        g->viewWant = 0;
         g->viewHold = 0;
     }
 }
